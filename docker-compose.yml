@@ -1,26 +1,104 @@
 services:
+
+  postgresql:
+    image: bitnami/postgresql:17.6.0
+    container_name: postgres
+    environment:
+      - POSTGRESQL_USERNAME=bn_keycloak
+      - POSTGRESQL_PASSWORD=bn_password
+      - POSTGRESQL_DATABASE=bitnami_keycloak
+    volumes:
+      - postgres_data:/bitnami/postgresql
+    ports:
+      - "5432:5432"
+    networks:
+      - local-dev
+
+  keycloak:
+    image: bitnami/keycloak:25.0.6
+    container_name: keycloak
+    environment:
+      - KC_HOSTNAME=local.localdev
+      - KC_HTTP_RELATIVE_PATH=/keycloak
+      - KC_PROXY=edge
+      - KC_HOSTNAME_STRICT=false
+      - KC_DB=postgres
+      - KC_DB_URL_HOST=postgresql
+      - KC_DB_URL_DATABASE=bitnami_keycloak
+      - KC_DB_USERNAME=bn_keycloak
+      - KC_DB_PASSWORD=bn_password
+      - KC_LOG_LEVEL=DEBUG           # Quarkus debug logs
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin123
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgresql
+    networks:
+      - local-dev
+    restart: unless-stopped
+
+
   openldap:
     image: osixia/openldap:1.5.0
     container_name: openldap
     environment:
-      - LDAP_ORGANISATION=Example Inc.
-      - LDAP_DOMAIN=example.org
+      - LDAP_ORGANISATION=GSCCLIVE
+      - LDAP_DOMAIN=local.devtest
       - LDAP_ADMIN_PASSWORD=admin
     ports:
       - "389:389"
       - "636:636"
+    networks:
+      - local-dev
     volumes:
       # Bind init.ldif:ro file as read only
-      - ./data/init.ldif:/container/init.ldif:ro
-      - ./data/import-init.sh:/container/import-init.sh:ro
+      - ./data/ldap/init.ldif:/container/init.ldif:ro
+      - ./data/ldap/import-init.sh:/container/import-init.sh:ro
     command: ["/container/import-init.sh"]
 
 
-  phpldapadmin:
+  ldapadmin:
     image: osixia/phpldapadmin:0.9.0
-    container_name: phpldapadmin
+    container_name: ldapadmin
     environment:
       - PHPLDAPADMIN_LDAP_HOSTS=openldap
       - PHPLDAPADMIN_HTTPS=false
     ports:
-      - "8080:80"
+      - "80"
+    networks:
+      - local-dev
+
+  coredns:
+    image: coredns/coredns:1.12.3
+    container_name: dns
+    ports:
+      - "53:53/udp"
+      - "53:53/tcp"
+    networks:
+      - local-dev
+    volumes:
+      - ./data/dns/Corefile:/Corefile:ro
+    command: -conf /Corefile
+
+  nginx:
+    image: nginx:1.29.1
+    container_name: nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./data/nginx/nginx.conf:/etc/nginx/conf.d/nginx.conf:ro
+    networks:
+      - local-dev
+    depends_on:
+      - keycloak
+      - ldapadmin
+    restart: unless-stopped
+
+networks:
+  local-dev:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  openldap_data:

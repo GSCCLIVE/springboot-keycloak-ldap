@@ -1,0 +1,9 @@
+. {
+    hosts {
+        127.0.0.1 local.devtest
+        fallthrough
+    }
+    # forward . 8.8.8.8
+    log
+    errors
+}
